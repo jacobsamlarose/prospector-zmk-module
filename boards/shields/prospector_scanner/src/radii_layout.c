@@ -125,7 +125,7 @@ static lv_obj_t *bat_arc_left = NULL;
 static lv_obj_t *bat_arc_right = NULL;
 
 /* Canvas buffer for wheel */
-static uint8_t wheel_canvas_buf[LV_CANVAS_BUF_SIZE(WHEEL_SIZE, WHEEL_SIZE, 32, 1)];
+static uint8_t wheel_canvas_buf[LV_CANVAS_DRAW_SIZE(WHEEL_SIZE, WHEEL_SIZE, 32, 1)];
 
 /* ========== Wheel Drawing ========== */
 
