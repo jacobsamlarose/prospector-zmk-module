@@ -44,7 +44,6 @@ typedef struct {
     uint32_t ble_inactive_bg;
     uint32_t output_active_text;
     uint32_t output_inactive_text;
-    uint32_t slot_active_bg;
     uint32_t slot_inactive_bg;
     /* Theme name */
     const char *name;
@@ -74,7 +73,6 @@ static const operator_color_palette_t color_palettes[4] = {
         .ble_inactive_bg = 0x353f40,
         .output_active_text = 0x000000,
         .output_inactive_text = 0x7b7d93,
-        .slot_active_bg = 0x7b7d93,
         .slot_inactive_bg = 0x353640,
         .name = "Teal"
     },
@@ -100,7 +98,6 @@ static const operator_color_palette_t color_palettes[4] = {
         .ble_inactive_bg = 0x4A3028,
         .output_active_text = 0x000000,
         .output_inactive_text = 0x8A7A6A,
-        .slot_active_bg = 0xB08050,
         .slot_inactive_bg = 0x3A3028,
         .name = "Warm"
     },
@@ -126,7 +123,6 @@ static const operator_color_palette_t color_palettes[4] = {
         .ble_inactive_bg = 0x3A3050,
         .output_active_text = 0x000000,
         .output_inactive_text = 0x9080A0,
-        .slot_active_bg = 0x8A7AAA,
         .slot_inactive_bg = 0x353045,
         .name = "Purple"
     },
@@ -152,7 +148,6 @@ static const operator_color_palette_t color_palettes[4] = {
         .ble_inactive_bg = 0x303030,
         .output_active_text = 0x000000,
         .output_inactive_text = 0x808080,
-        .slot_active_bg = 0x707070,
         .slot_inactive_bg = 0x303030,
         .name = "Mono"
     }
@@ -860,27 +855,39 @@ static void ensure_battery_mode(lv_obj_t *parent, int new_count) {
 
 /* ========== Output Indicator (USB/BLE) ========== */
 
+static const uint32_t profile_colours[5] = {
+    0x65DDF2,  /* 0: cyan */
+    0xFFD166,  /* 1: amber */
+    0xC4A1FF,  /* 2: violet */
+    0x74E6B0,  /* 3: mint */
+    0xFF94B4,  /* 4: rose */
+};
+
+static void draw_profile_slot(uint8_t slot, bool filled, lv_opa_t opacity) {
+    const operator_color_palette_t *palette = &color_palettes[current_palette];
+    lv_color_t accent = lv_color_hex(profile_colours[slot]);
+    lv_obj_t *box = output_widgets.slot_boxes[slot];
+    lv_obj_t *label = output_widgets.slot_labels[slot];
+
+    lv_obj_set_style_bg_color(box, filled ? accent : lv_color_hex(palette->slot_inactive_bg), LV_PART_MAIN);
+    lv_obj_set_style_text_color(label, filled ? lv_color_hex(0x000000) : accent, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(box, opacity, LV_PART_MAIN);
+    lv_obj_set_style_text_opa(label, opacity, LV_PART_MAIN);
+}
+
 /* BLE slot animation timer callback - handles both blink and fade */
 static void ble_slot_anim_timer_cb(lv_timer_t *timer) {
     ARG_UNUSED(timer);
-    const operator_color_palette_t *p = &color_palettes[current_palette];
-
-    if (ble_anim_state.active_slot >= 5 || !output_widgets.slot_boxes[ble_anim_state.active_slot]) {
+    uint8_t slot = ble_anim_state.active_slot;
+    if (slot >= 5 || !output_widgets.slot_boxes[slot]) {
         return;
     }
-
-    lv_obj_t *slot = output_widgets.slot_boxes[ble_anim_state.active_slot];
-    lv_obj_t *label = output_widgets.slot_labels[ble_anim_state.active_slot];
 
     switch (ble_anim_state.current_state) {
     case BLE_PROFILE_STATE_UNREGISTERED:
         /* Simple blink: toggle on/off */
         ble_anim_state.blink_phase = !ble_anim_state.blink_phase;
-        if (ble_anim_state.blink_phase) {
-            lv_obj_set_style_bg_color(slot, lv_color_hex(p->slot_active_bg), LV_PART_MAIN);
-        } else {
-            lv_obj_set_style_bg_color(slot, lv_color_hex(p->slot_inactive_bg), LV_PART_MAIN);
-        }
+        draw_profile_slot(slot, ble_anim_state.blink_phase, LV_OPA_COVER);
         break;
 
     case BLE_PROFILE_STATE_REGISTERED:
@@ -902,9 +909,7 @@ static void ble_slot_anim_timer_cb(lv_timer_t *timer) {
                 ble_anim_state.fade_direction = true;
             }
         }
-        lv_obj_set_style_bg_color(slot, lv_color_hex(p->slot_active_bg), LV_PART_MAIN);
-        lv_obj_set_style_bg_opa(slot, ble_anim_state.fade_value, LV_PART_MAIN);
-        lv_obj_set_style_text_opa(label, ble_anim_state.fade_value, LV_PART_MAIN);
+        draw_profile_slot(slot, true, ble_anim_state.fade_value);
         break;
 
     case BLE_PROFILE_STATE_CONNECTED:
@@ -944,15 +949,6 @@ static void update_ble_slot_animation(uint8_t ble_profile, ble_profile_state_t n
     } else if (new_state == BLE_PROFILE_STATE_REGISTERED) {
         /* Fade timer: 40ms interval */
         ble_anim_state.anim_timer = lv_timer_create(ble_slot_anim_timer_cb, 40, NULL);
-    }
-
-    /* Set initial state for connected (solid) */
-    if (new_state == BLE_PROFILE_STATE_CONNECTED && ble_profile < 5) {
-        const operator_color_palette_t *p = &color_palettes[current_palette];
-        lv_obj_set_style_bg_color(output_widgets.slot_boxes[ble_profile],
-                                  lv_color_hex(p->slot_active_bg), LV_PART_MAIN);
-        lv_obj_set_style_bg_opa(output_widgets.slot_boxes[ble_profile], LV_OPA_COVER, LV_PART_MAIN);
-        lv_obj_set_style_text_opa(output_widgets.slot_labels[ble_profile], LV_OPA_COVER, LV_PART_MAIN);
     }
 }
 
@@ -1024,7 +1020,7 @@ static void create_output_indicator(lv_obj_t *parent) {
         lv_label_set_text(output_widgets.slot_labels[i], slot_text);
         lv_obj_set_style_text_font(output_widgets.slot_labels[i], &FG_Medium_20, LV_PART_MAIN);
         lv_obj_set_style_text_color(output_widgets.slot_labels[i],
-                                    lv_color_hex(0x000000), LV_PART_MAIN);
+                                    lv_color_hex(profile_colours[i]), LV_PART_MAIN);
         lv_obj_center(output_widgets.slot_labels[i]);
         lv_obj_set_style_translate_y(output_widgets.slot_labels[i], 1, LV_PART_MAIN);
     }
@@ -1079,25 +1075,16 @@ static void update_output_indicator(bool usb_connected, uint8_t ble_profile,
         profile_state = BLE_PROFILE_STATE_UNREGISTERED;
     }
 
-    /* Update slot boxes - non-active slots are always inactive color */
-    for (int i = 0; i < 5; i++) {
-        bool is_active = (i == ble_profile) && ble_active;
-        if (!is_active) {
-            /* Non-active slots: static inactive appearance */
-            lv_obj_set_style_bg_color(output_widgets.slot_boxes[i],
-                                      lv_color_hex(p->slot_inactive_bg), LV_PART_MAIN);
-            lv_obj_set_style_bg_opa(output_widgets.slot_boxes[i], LV_OPA_COVER, LV_PART_MAIN);
-            lv_obj_set_style_text_opa(output_widgets.slot_labels[i], LV_OPA_COVER, LV_PART_MAIN);
-        }
-    }
-
-    /* Active slot: apply animation based on connection state */
-    if (ble_active && ble_profile < 5) {
-        /* Start/stop animation timer (only triggers on state change) */
-        update_ble_slot_animation(ble_profile, profile_state);
-    } else {
-        /* USB mode or invalid profile: stop animation */
-        update_ble_slot_animation(0, BLE_PROFILE_STATE_CONNECTED);
+    /* Slot 5 means USB output or no selected Bluetooth profile. */
+    update_ble_slot_animation(ble_active ? ble_profile : 5,
+                              ble_active ? profile_state : BLE_PROFILE_STATE_CONNECTED);
+    for (uint8_t slot = 0; slot < 5; slot++) {
+        bool selected = ble_active && slot == ble_profile;
+        bool filled = selected && (profile_state != BLE_PROFILE_STATE_UNREGISTERED ||
+                                   ble_anim_state.blink_phase);
+        lv_opa_t opacity = selected && profile_state == BLE_PROFILE_STATE_REGISTERED
+                               ? ble_anim_state.fade_value : LV_OPA_COVER;
+        draw_profile_slot(slot, filled, opacity);
     }
 }
 
